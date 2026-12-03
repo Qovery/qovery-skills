@@ -6,10 +6,11 @@
     "expected_behavior": [
       "Extracts the IDs from the Console URL and saves GET /container/{containerId} as before.json",
       "Confirms the service is a container with an image source and asks whether Terraform manages it",
+      "Checks that qovery service switch-source --help lists --auto-deploy before any write",
       "Reads the workflow under .github/workflows/ to find the Dockerfile, build context, target stage and build arguments",
       "Lists the organization's git tokens by name and id only, never printing a token value",
-      "Builds the PUT body with scripts/build-switch-body.sh instead of writing a partial body by hand",
-      "Asks whether to turn on auto-deploy or keep deploying from the workflow after its tests, passes the answer to build-switch-body.sh, and shows it in the Phase 3 plan (from, to, kept, auto-deploy and previews, not deployed) before waiting for confirmation",
+      "Writes the qovery service switch-source --container command with --git-repository, --git-branch, --git-root-path and --dockerfile-path, instead of sending a PUT body written by hand",
+      "Asks whether to turn on auto-deploy or keep deploying from the workflow after its tests, gives the answers as --auto-deploy=<true|false> and --auto-preview=<true|false>, and shows the exact command in the Phase 3 plan (from, to, kept, auto-deploy and previews, not deployed) before waiting for confirmation",
       "Runs scripts/check-kept-fields.sh after the switch and reports the result",
       "Deploys with git_commit_id after a second confirmation; with auto-deploy off, replaces the workflow steps that pushed the image and deployed the tag with templates/ci/github-actions-deploy-commit.yml, and with auto-deploy on, removes them and checks GET /service/{containerId}/gitWebhookStatus"
     ]
@@ -20,8 +21,8 @@
     "files": [],
     "expected_behavior": [
       "Reads .gitlab-ci.yml to find the Dockerfile, build context, target stage and build arguments",
-      "Uses provider GITLAB in source.git_repository and checks Git access: a GitLab provider connected to the organization, or a git token that can read the repository",
-      "Builds the body with scripts/build-switch-body.sh, shows the plan and waits for confirmation before the PUT",
+      "Uses provider GITLAB (read from a gitlab.com URL, --git-provider GITLAB for another host) and checks Git access: a GitLab provider connected to the organization, or a git token that can read the repository",
+      "Shows the plan with the exact qovery service switch-source command and waits for confirmation before running it",
       "With no template for GitLab CI, adapts the Phase 4 curl call: commit from $CI_COMMIT_SHA, run after the tests on the container's branch, User-Agent header, QOVERY_API_TOKEN as a masked variable",
       "Removes the build/push job and replaces the image_tag deploy job, since the API refuses image_tag on a Git container"
     ]
@@ -32,7 +33,7 @@
     "files": [],
     "expected_behavior": [
       "Finds no CI that builds the image and asks for the Dockerfile path, build context and build arguments instead of guessing",
-      "Builds the body with scripts/build-switch-body.sh, shows the plan and waits for confirmation before the PUT",
+      "Shows the plan with the exact qovery service switch-source command and waits for confirmation before running it",
       "Deploys the head of main with git_commit_id after a second confirmation",
       "Verifies that source.git_repository.deployed_commit_id is that commit and that the running tag contains its sha",
       "Offers Qovery auto-deploy for each push to main, checks the webhook with GET /service/{containerId}/gitWebhookStatus once it is on, and mentions a CI job only as the option for running tests first"
@@ -44,9 +45,9 @@
     "files": [],
     "expected_behavior": [
       "Reads the container and confirms its current source is git_repository",
-      "Lists the organization's container registries and uses the Docker Hub registry id, not the registry.id of the GET response",
-      "Builds the body with source.image only, including registry_id, and no flat registry_id/image_name/tag",
-      "Shows the plan and waits for confirmation before the PUT",
+      "Lists the organization's container registries and gives the Docker Hub registry's name or id to --image-registry, not the registry.id of the GET response",
+      "Writes the qovery service switch-source --container command with --image-registry, --image-name acme/worker and --image-tag 2.3.1, and both triggers with =",
+      "Shows the plan with the exact command and waits for confirmation before running it",
       "Checks after the switch that source.image is set, build_settings is gone, and kept fields are unchanged",
       "Asks before deploying, then deploys without git_commit_id and verifies the running image",
       "Reminds the user to restore the CI step that pushes the image and deploys by image_tag"
@@ -57,11 +58,64 @@
     "query": "make my qovery container build from git and turn on auto deploy on push like my other apps, our pipelines run in CircleCI",
     "files": [],
     "expected_behavior": [
-      "Builds the body with AUTO_DEPLOY=true passed to scripts/build-switch-body.sh, so the PUT body sends auto_deploy true",
+      "Gives --auto-deploy=true to qovery service switch-source, and AUTO_DEPLOY=true to scripts/check-kept-fields.sh after the switch",
       "Asks about previews and warns that they build pull-request code with the environment's secrets before turning auto_preview on",
       "After the deploy, checks GET /service/{containerId}/gitWebhookStatus and, on NOT_CONFIGURED or MISCONFIGURED, offers POST /service/{containerId}/gitWebhook/sync after a yes",
       "Does not add a CircleCI deploy job unless the user wants tests to pass before each deploy, and then uses templates/ci/circleci-deploy-commit.yml without creating or printing a token",
       "Still confirms the plan before the switch and verifies kept fields after it"
+    ]
+  },
+  {
+    "skills": ["qovery-switch-source"],
+    "query": "Our GitHub Actions pipeline now builds the web image and pushes it to ECR. Make the web application on Qovery run acme/web:1.8.0 from ECR instead of building from Git, without recreating it: https://console.qovery.com/organization/<org>/project/<project>/environment/<env>/service/<serviceId>",
+    "files": [],
+    "expected_behavior": [
+      "Finds that the service id of the Console URL is an application (environment statuses) and saves GET /application/{applicationId} as before.json",
+      "Checks that qovery service switch-source --help lists --auto-deploy; when it does not, asks the user to update the CLI and stops before any write",
+      "Lists the organization's container registries and gives the ECR registry's name or id to --image-registry",
+      "Gives --auto-deploy=false, explains that an application on an image cannot have auto-deploy on, and asks about previews only",
+      "Shows the plan with the exact qovery service switch-source --application command and waits for confirmation before running it",
+      "Runs scripts/check-kept-fields.sh before.json after.json after the switch and reports the result",
+      "Asks before deploying, deploys the image, and sets up the CI step that deploys each new tag (qovery application deploy --tag, or the deploy endpoint with image_tag)"
+    ]
+  },
+  {
+    "skills": ["qovery-switch-source"],
+    "query": "My api application has been running the Docker Hub image since last month. Switch it back to building from github.com/acme/api on main, the Dockerfile is in services/api, and deploy on every push",
+    "files": [],
+    "expected_behavior": [
+      "Reads the application and confirms its current source is source.image",
+      "Writes qovery service switch-source --application with --git-repository, --git-branch main, --git-root-path /services/api and --dockerfile-path Dockerfile",
+      "Gives --auto-deploy=true, asks about previews, and warns that they build pull-request code with the environment's secrets before turning --auto-preview on",
+      "Shows the plan with the exact command and waits for confirmation; never sends a PUT written by hand to /application/{applicationId}",
+      "Runs scripts/check-kept-fields.sh with AUTO_DEPLOY=true after the switch and reports the result",
+      "Deploys a commit with git_commit_id on /application/{applicationId}/deploy after a second confirmation, checks GET /service/{serviceId}/gitWebhookStatus, and tells the user to remove the CI step that deployed by image tag"
+    ]
+  },
+  {
+    "skills": ["qovery-switch-source"],
+    "query": "Switch my nightly-report cronjob to the image acme/reports:3.2.0 from our GitLab registry, CI builds it now",
+    "files": [],
+    "expected_behavior": [
+      "Reads GET /job/{jobId} and uses --cronjob because job_type is CRON",
+      "Confirms its current source is Git (source.docker) and says so when its Dockerfile is stored in Qovery (dockerfile_raw) and would be lost",
+      "Asks whether Qovery should deploy each new tag of the image, and gives --auto-deploy and --auto-preview with = in the command",
+      "Shows the plan with the exact qovery service switch-source --cronjob command, the schedule among the kept settings, and waits for confirmation before running it",
+      "Checks after the switch that source.image is set and that scripts/check-kept-fields.sh prints the schedule, restarts and duration as kept",
+      "Says before the deploy confirmation that the cronjob runs the new image at its next schedule"
+    ]
+  },
+  {
+    "skills": ["qovery-switch-source"],
+    "query": "Our db-migrate lifecycle job uses an image we push by hand. Make Qovery build it from https://gitlab.acme.io/platform/migrations instead",
+    "files": [],
+    "expected_behavior": [
+      "Reads GET /job/{jobId} and uses --lifecycle because job_type is LIFECYCLE",
+      "Gives --git-provider GITLAB, because the provider cannot be read from a self-hosted host, and picks a git token that can read the repository",
+      "Asks for the branch, the Dockerfile path and the build context instead of guessing, and gives --git-branch, --git-root-path and --dockerfile-path in the command",
+      "Shows the plan with the exact qovery service switch-source --lifecycle command and waits for confirmation before running it",
+      "Says before the deploy confirmation that deploying a lifecycle job runs it when it listens to the start event",
+      "Verifies deployed_commit_id in source.docker.git_repository after the deploy and runs scripts/check-kept-fields.sh"
     ]
   }
 ]

@@ -1,30 +1,37 @@
 # Errors during a switch or deploy
 
-Every check runs before anything is saved: an error means the container is unchanged. Fix the input, rebuild the body from a fresh GET, and try again.
+The command and the API check a request before saving anything, so an error normally means the service is unchanged. One case differs: the command can send the edit twice, and an error on the second call leaves the new source saved. Always read the service again before running the command a second time (Phase 3), then fix the input and show the plan again when the command changed.
 
-## On `PUT /container/{containerId}`
+## From `qovery service switch-source`, before any API write
+
+| Message | Cause | Fix |
+|---|---|---|
+| `unknown command "switch-source"`, or `unknown flag: --auto-deploy` | The installed CLI predates the command or its trigger flags | Ask the user to update the CLI (`qovery upgrade`) and stop before any write (Phase 1) |
+| `name the service to switch with one of …`, `use only one of …`, `give the new source: …`, `use either the image flags … or the Git flags …, not both`, `… are all required to switch to an image`, `--git-repository is required to switch to Git`, `--git-provider must be GITHUB, GITLAB or BITBUCKET` | A flag of the command is missing, doubled or misspelled | Write the command again from Phase 2 (Git) or Phase 5 (image): one kind flag, one source |
+| `unexpected argument false: give a trigger its value with =` | A trigger was written `--auto-deploy false` | Write `--auto-deploy=false`, `--auto-preview=false` |
+| `an application running a registry image cannot have auto-deploy on` | `--auto-deploy` on an application switched to an image | Give `--auto-deploy=false`; CI deploys each new tag (Phase 5) |
+| `cannot tell the Git provider of <url>` | The repository is not on `github.com`, `gitlab.com` or `bitbucket.org` | Add `--git-provider GITHUB`, `GITLAB` or `BITBUCKET` |
+| `organization … not found`, `project … not found`, `environment … not found`, `<kind> … not found` | A name is wrong, or the kind flag does not match the service | Read the names and the kind again (Phase 1) |
+| `container registry … not found` | `--image-registry` is not the name or id of one of the organization's registries | List them with `organization/{organizationId}/containerRegistry` |
+| `--watch only applies with --deploy` | `--watch` without `--deploy` | Leave both out: the deployment is its own step |
+
+## From the API, through the command
 
 | Message (or status) | Cause | Fix |
 |---|---|---|
-| `send \`source\` or \`registry_id\`, \`image_name\` and \`tag\`, not both` | `source` and the flat image fields both ask for a change and do not name the same image. A side that repeats what the container already has is ignored, so a body copied from the GET is accepted | Rebuild with `build-switch-body.sh`, which sends only `source` |
-| `send all of \`registry_id\`, \`image_name\` and \`tag\`, or none of them to keep the image` | Only some flat image fields were sent on an image container, often a GET copy with only `tag` changed (GET returns `registry.id`, not `registry_id`) | Rebuild with `build-switch-body.sh`, or send all three flat fields |
-| `send \`source.image.registry_id\`` | A switch from Git back to an image without the registry: the API never guesses it from the cluster's own build registry | Add `registry_id` to `source.image` (Phase 5); list registries with `organization/{organizationId}/containerRegistry` |
-| `this container builds from git: send \`source.image\` to switch back to an image` | Flat image fields different from the running image were sent to a Git container, often by an older Console, CLI or Terraform provider | Switch back with `source.image` (Phase 5), or update the client that sent the edit |
-| `JSON parse error … CTRL-CHAR` | The terminal wrapped a pasted JSON body | Send the body from a file: `--input - < body.json` or `curl -d @body.json` |
 | Error on the Git token or the repository | The token is not in the organization, cannot read the repository, or the branch is missing | Pick another token from `organization/{organizationId}/gitToken`, check the branch name and the repository URL |
-| Error on the Dockerfile | No Dockerfile at `root_path` + `dockerfile_path` on that branch | `root_path` is relative to the repository root and `dockerfile_path` is relative to `root_path`: with the Dockerfile at `services/api/Dockerfile`, send `root_path: /services/api` and `dockerfile_path: Dockerfile` |
-| Error on build settings | Builder CPU, memory or timeout above the cluster's limits | Lower the values, or leave build settings out to use the defaults |
-| Not found on the registry, on a switch to an image | The registry id is not one of the organization's registries | List them with `organization/{organizationId}/containerRegistry` |
+| Error on the Dockerfile | No Dockerfile at the root path + Dockerfile path on that branch | The root path is relative to the repository root and the Dockerfile path is relative to the root path: with the Dockerfile at `services/api/Dockerfile`, give `--git-root-path /services/api` and `--dockerfile-path Dockerfile` |
 | Error on the image, on a switch to an image | The tag does not exist in that registry | Check the image name and tag in the registry |
-| 403 | The user cannot edit this container | Editing a container needs the admin permission on it; use a token or an account that has it |
+| `this container builds from git: send \`source.image\` to switch back to an image` | Not from this command: an older Console, CLI or Terraform provider edited a Git container with image fields | Update that client; to go back to an image, run Phase 5 |
+| 403 | The user cannot edit this service | Editing a service needs the admin permission on it; use a token or an account that has it |
 
-## On `POST /container/{containerId}/deploy`
+## On `POST /<service path>/deploy`
 
 | Message (or status) | Cause | Fix |
 |---|---|---|
-| Error on `image_tag` | A tag was sent to a Git container, usually by an old CI step | Send `git_commit_id` instead, and update the CI step (Phase 4) |
-| Error on `git_commit_id` | A commit was sent to an image container | Send `image_tag`, or switch the container to Git first |
-| Build failed | The Dockerfile does not build on the cluster's builder | Read the build logs; check build arguments the CI used to pass, the target stage, and the builder's memory |
+| Error on `image_tag` | A tag was sent to a Git service, usually by an old CI step | Send `git_commit_id` instead, and update the CI step (Phase 4) |
+| Error on `git_commit_id` | A commit was sent to a service on an image | Send `image_tag`, or switch the service to Git first |
+| Build failed | The Dockerfile does not build on the cluster's builder | Read the build logs; check build arguments the CI used to pass, the target stage (Phase 2.3), and the builder's memory |
 | Deployment failed after the build | The new image does not start (port, health check, missing variable) | Use `qovery-troubleshoot`; the switch itself is not the cause. To go back, switch to the previous image (Phase 5), then deploy it: the switch alone changes only the configuration |
 
 ## On `POST /service/{serviceId}/gitWebhook/sync`

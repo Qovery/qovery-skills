@@ -45,6 +45,10 @@ https://{console.qovery.com|new-console.qovery.com}/organization/{orgId}/project
 - `serviceId` — UUID after `/service/`
 - `page` — optional suffix (`service-logs`, `deployment-logs`, `general`, `variables`, `settings`, etc.) gives context about what the user is viewing
 
+The service route is the same for every kind of service: an application, a
+container, a cronjob, a lifecycle job, a database or a Helm service all use
+`/service/{serviceId}`. See "Service kind" below to tell them apart.
+
 Not every URL contains all segments. Use whatever IDs are present:
 
 - URL with only `orgId` → organization is known, still ask about project/environment/service
@@ -82,3 +86,13 @@ curl -s -H "Authorization: Token $QOVERY_API_TOKEN" \
 
 Use the extracted IDs directly in all subsequent API calls and skip any
 discovery questions for resources already identified by the URL.
+
+## Service kind
+
+The API path of a service depends on its kind (`application/{serviceId}`,
+`container/{serviceId}`, `job/{serviceId}`, `database/{serviceId}`,
+`helm/{serviceId}`), and the URL does not carry it. Find `serviceId` in the
+statuses response above: the list that holds it (`applications`, `containers`,
+`jobs`, `databases`, `helms`) is its kind. An id in none of them is a service
+of another kind, a Terraform service for example. A job is a cronjob or a
+lifecycle job: `GET /job/{serviceId}` returns `job_type`, `CRON` or `LIFECYCLE`.
