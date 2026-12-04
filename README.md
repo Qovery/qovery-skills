@@ -20,7 +20,7 @@ AI agent skills for deploying and troubleshooting applications on Kubernetes usi
 | **qovery-policy-token** | Create a scoped, least-privilege API Policy Token — turns your intent into an OPA/Rego policy, tests it locally with OPA and live against the API, creates the token, and verifies it allows exactly what you want and denies everything else. Includes `/qovery-policy-token` slash command |
 | **qovery-signup** | Sign up from scratch — checks/installs the Qovery CLI, authenticates via `qovery auth --headless` (first login creates the account), and creates your first organization, then hands off to qovery-onboard. Never handles raw tokens. Includes `/qovery-signup` slash command |
 | **qovery-assess** | Read-only assessment of a whole organization — inventories every cluster, environment and service, reads deployment/runtime logs and audit events (redacted on write), then runs 147 best-practice checks across reliability, security, performance, delivery, cost and disaster recovery. Correlates findings to the company's public compliance claims (SOC 2 / ISO 27001 / GDPR / DORA) and maps technical checks to published controls (CIS Kubernetes Benchmark, Pod Security Standards, NSA/CISA, NIST SP 800-190), scores each pillar, and writes a customer-shareable gap analysis with a prioritized roadmap. Modifies nothing. Includes `/qovery-assess` slash command |
-| **qovery-switch-source** | Switch an existing container service in place between a registry image and a Git build that Qovery runs, in either direction — keeps the service id, name, Kubernetes resources, volumes and data, variables and domains; builds the update from the live config so nothing else changes, confirms the plan, deploys a chosen commit, and sets up deploy on push: Qovery auto-deploy, or a CI job when tests must pass first. Includes `/qovery-switch-source` slash command |
+| **qovery-switch-source** | Switch an existing container, application or job (cron or lifecycle) in place between a registry image and a Git build that Qovery runs, in either direction — keeps the service id, name, Kubernetes resources, volumes and data, variables and domains; builds the update from the live config so nothing else changes (or uses `qovery service switch-source` when it covers the case), confirms the plan, deploys a chosen commit or image tag, and sets up deploy on push: Qovery auto-deploy, or a CI job when tests must pass first. Includes `/qovery-switch-source` slash command |
 | **qovery-support** | Support knowledge base built from anonymized Qovery support history: the questions users ask most (deployments, crashes and probes, custom domains and TLS, timeouts, static IPs, VPC peering, databases, variables and secrets, AWS EKS clusters, autoscaling, logs, CLI/API/Terraform, billing and access) with the fixes that worked, how to confirm them, and when to escalate to Qovery support. Hands off to `qovery-troubleshoot` for live diagnosis. Includes `/qovery-support` slash command |
 
 ## Quick Install
@@ -175,14 +175,14 @@ When you tell your AI agent _"assess my Qovery organization and give me a gap an
 
 ### qovery-switch-source
 
-When you tell your AI agent _"make Qovery build my container from our GitHub repo instead of pulling the image"_:
+When you tell your AI agent _"make Qovery build my container from our GitHub repo instead of pulling the image"_ (it works the same for an application or a cron or lifecycle job):
 
-1. **Finds the container** from a Console URL or its name, and saves its current configuration
-2. **Checks what else manages it** — Terraform, CI jobs that deploy image tags, older Console or CLI versions — before changing anything
+1. **Finds the service** (container, application or job) from a Console URL or its name, and saves its current configuration
+2. **Checks what else manages it** — Terraform, CI jobs that deploy image tags, older Console or CLI versions, the cluster's engine version — before changing anything
 3. **Collects the Git source** — repository, branch, build context, Dockerfile and target stage, reading your CI config when the image is built there today, and the Git token to use
-4. **Builds the update from the live configuration**, so ports, volumes, resources and groups stay exactly as they are. Only the source changes, plus auto-deploy and previews, which you choose
+4. **Builds the update from the live configuration**, so ports, volumes, resources, groups and a job's schedule stay exactly as they are. By default, only the source and the auto-deploy and preview flags you choose change; an application's `startup_timeout` (not returned by the API) is kept with `STARTUP_TIMEOUT`, and an application on an image always has `auto_deploy` false. When the case is simple, the Qovery CLI (`qovery service switch-source`) does the same in one command
 5. **Shows the plan and waits for your yes**, then switches and verifies that nothing else changed
-6. **Deploys a chosen commit**, follows the build, and checks the running image and your data
+6. **Deploys a chosen commit** (or an image tag), follows the build, and checks the running image and your data
 7. **Sets up deploy on push**: Qovery auto-deploy, with a check of the Git provider webhook, or a CI job when tests must pass first (templates for GitHub Actions and CircleCI, a `curl` call for any other CI)
 8. **Switches back to a registry image** the same way when you need it
 
@@ -305,6 +305,8 @@ The onboard skill acts as your personal cloud architect. The deploy skill handle
 - _"We build our images in CI and push them to a registry, can Qovery build this service instead?"_
 - _"Switch this container back to a Docker Hub image"_
 - _"Change my container's source without recreating the service"_
+- _"Make Qovery build my application from GitHub instead of pulling the image from Docker Hub"_
+- _"Switch my cron job to the image in our registry"_
 - `/qovery-switch-source` (slash command)
 
 **Prompts that trigger qovery-support:**
@@ -332,7 +334,7 @@ Each skill includes a slash command for quick invocation. Type `/` followed by t
 | `/qovery-policy-token` | Create and verify a scoped API Policy Token | `/qovery-policy-token` or `/qovery-policy-token read-only on staging, can deploy the api service` |
 | `/qovery-signup` | Sign up and create your first organization | `/qovery-signup` or `/qovery-signup org="Acme" plan=USER_2025` |
 | `/qovery-assess` | Read-only audit + shareable gap analysis report | `/qovery-assess` or `/qovery-assess https://console.qovery.com/organization/<id>/overview` |
-| `/qovery-switch-source` | Switch a container between a registry image and a Git build | `/qovery-switch-source` or `/qovery-switch-source api to github.com/acme/api main` |
+| `/qovery-switch-source` | Switch a container, application or job between a registry image and a Git build | `/qovery-switch-source` or `/qovery-switch-source api to github.com/acme/api main` |
 | `/qovery-support` | Answer a support question with the known fix | `/qovery-support` or `/qovery-support 504 after 15 seconds on my API` |
 
 Commands are installed automatically by the install script. They accept optional arguments (service name, environment name, Console URL) and auto-detect context from your git workspace.
@@ -483,10 +485,10 @@ If your framework is not listed, the agent will create a custom Dockerfile based
 
 | Phase | Description |
 |-------|-------------|
-| **1. Context** | Authenticate, find the container (Console URL or name), save its current configuration, check Terraform, CI and client versions |
-| **2. Git source** | Repository, branch, build context, Dockerfile, target stage and Git token; optional build settings; request body built from the live configuration |
-| **3. Plan and apply** | Plan summary and confirmation, the switch, and a check that every other field is unchanged |
-| **4. Deploy and CI** | Deploy a commit, follow the build, verify the running image and data, set up deploy on push (auto-deploy or CI) |
+| **1. Context** | Authenticate, find the service (container, application or job; Console URL or name), save its current configuration, check Terraform, CI, client and engine versions |
+| **2. Git source** | Repository, branch, build context, Dockerfile, target stage and Git token; optional build settings; request body built from the live configuration of the container, application or job |
+| **3. Plan and apply** | Plan summary and confirmation, the switch (CLI or API), and a check of the supported kept fields; variables, secrets, custom domains and deployment stage are not compared |
+| **4. Deploy and CI** | Deploy a commit or tag, follow the build, verify the running image and data, set up deploy on push (auto-deploy or CI) |
 | **5. Back to an image** | Pick a registry image, same plan, apply and check, then deploy |
 
 ### qovery-support

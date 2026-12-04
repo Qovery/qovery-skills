@@ -1,0 +1,20 @@
+{
+  "id": "33333333-0000-4000-8000-000000000002",
+  "service_type": "JOB",
+  "job_type": "CRON",
+  "environment": {"id": "e0000000-0000-4000-8000-000000000001"},
+  "name": "nightly-report",
+  "cpu": 500,
+  "memory": 512,
+  "gpu": 0,
+  "max_nb_restart": 0,
+  "max_duration_seconds": 300,
+  "auto_preview": false,
+  "auto_deploy": true,
+  "healthchecks": {},
+  "build_settings": {"timeout_max_sec": 900, "cpu_max_in_milli": 2000, "ram_max_in_gib": 4},
+  "schedule": {"cronjob": {"arguments": [], "timezone": "Etc/UTC", "scheduled_at": "*/15 * * * *"}},
+  "annotations_groups": [],
+  "labels_groups": [],
+  "source": {"docker": {"git_repository": {"has_access": true, "provider": "GITLAB", "owner": "acme", "name": "jobs", "url": "https://gitlab.com/acme/jobs.git", "branch": "main", "root_path": "/report", "git_token_id": "t0000000-0000-4000-8000-000000000001", "git_token_name": "ci"}, "dockerfile_path": "Dockerfile", "docker_target_build_stage": null}}
+}

@@ -1,0 +1,20 @@
+{
+  "id": "33333333-0000-4000-8000-000000000003",
+  "service_type": "JOB",
+  "job_type": "LIFECYCLE",
+  "environment": {"id": "e0000000-0000-4000-8000-000000000001"},
+  "name": "db-migrate",
+  "cpu": 250,
+  "memory": 256,
+  "gpu": 0,
+  "max_nb_restart": 1,
+  "max_duration_seconds": 1200,
+  "port": 8081,
+  "auto_preview": true,
+  "auto_deploy": false,
+  "healthchecks": {},
+  "schedule": {"on_start": {"arguments": ["migrate", "up"], "entrypoint": "/bin/migrate"}, "on_stop": {"arguments": []}, "on_delete": {"arguments": ["cleanup"], "entrypoint": null}, "lifecycle_type": "GENERIC"},
+  "annotations_groups": [{"id": "a0000000-0000-4000-8000-000000000031", "name": "jobs"}],
+  "labels_groups": [],
+  "source": {"image": {"image_name": "acme/migrate", "tag": "2.0.0", "registry": {"id": "r0000000-0000-4000-8000-0000000000aa", "name": "ecr", "kind": "ECR"}}}
+}

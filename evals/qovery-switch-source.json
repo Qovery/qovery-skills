@@ -63,5 +63,51 @@
       "Does not add a CircleCI deploy job unless the user wants tests to pass before each deploy, and then uses templates/ci/circleci-deploy-commit.yml without creating or printing a token",
       "Still confirms the plan before the switch and verifies kept fields after it"
     ]
+  },
+  {
+    "skills": ["qovery-switch-source"],
+    "query": "Our web application on Qovery pulls acme/web from Docker Hub. We want Qovery to build it from github.com/acme/web on main instead, same application, same domain and variables. https://console.qovery.com/organization/<org>/project/<project>/environment/<env>/service/<applicationId>",
+    "files": [],
+    "expected_behavior": [
+      "Recognises an application (service_type APPLICATION), saves GET /application/{applicationId} as before.json and asks whether Terraform manages it, mentioning the qovery_application resource and provider 1.12.0",
+      "Asks whether the application's startup timeout differs from 30 seconds, since the GET response does not return it, and passes the answer as STARTUP_TIMEOUT",
+      "Builds the PUT body with scripts/build-switch-body.sh, which sends source.git_repository alone without flat git_repository, dockerfile_path or build_mode, and keeps ports, volumes and groups with their ids",
+      "Asks about auto-deploy and previews, shows the Phase 3 plan and waits for confirmation before PUT /application/{applicationId}",
+      "Runs scripts/check-kept-fields.sh after the switch; if a flag the user turned on came back false, rebuilds the body from after.json and sends it once more",
+      "Deploys with POST /application/{applicationId}/deploy and git_commit_id after a second confirmation, then checks GET /service/{applicationId}/gitWebhookStatus when auto-deploy is on"
+    ]
+  },
+  {
+    "skills": ["qovery-switch-source"],
+    "query": "Switch my application api back to the image acme/api:2.1.0 from our ECR registry, it builds from git right now. The CLI is fine if it can do it.",
+    "files": [],
+    "expected_behavior": [
+      "Reads the application with GET /application/{applicationId} and confirms its source is git_repository",
+      "Because the target is an image and the user asks for no flag, build-settings or target-stage change, offers qovery service switch-source --application api --image-registry <registry> --image-name acme/api --image-tag 2.1.0 as the simple path, without --deploy, and shows the command in the plan before running it",
+      "Does not turn auto_deploy on for an application with an image source and explains that it deploys by image_tag instead",
+      "Runs scripts/check-kept-fields.sh with AUTO_DEPLOY false and the stored AUTO_PREVIEW after the CLI command",
+      "Deploys with POST /application/{applicationId}/deploy and image_tag after a confirmation, and reminds the user to restore the CI step that pushes the image and deploys by image_tag"
+    ]
+  },
+  {
+    "skills": ["qovery-switch-source"],
+    "query": "My cron job nightly-report runs an image from our registry. Make Qovery build it from github.com/acme/jobs on main, Dockerfile in /report. Job id: <jobId>",
+    "files": [],
+    "expected_behavior": [
+      "Recognises a job (service_type JOB, job_type CRON), saves GET /job/{jobId} as before.json and checks Terraform for the qovery_job resource",
+      "Writes the same source file as for any other kind and lets scripts/build-switch-body.sh wrap it into source.docker, with dockerfile_path set",
+      "Keeps the cron expression, timezone, arguments, restart and duration limits in the PUT body, and shows them in the plan",
+      "Says the cron job keeps running its current image on schedule until the next deployment, then deploys with POST /job/{jobId}/deploy and git_commit_id after a confirmation"
+    ]
+  },
+  {
+    "skills": ["qovery-switch-source"],
+    "query": "Switch my queue-worker job to build from git. It is the one that scales on SQS messages with KEDA. Job id: <jobId>",
+    "files": [],
+    "expected_behavior": [
+      "Reads GET /job/{jobId} and sees job_type KEDA",
+      "Stops before building a body, explaining that the KEDA scalers cannot be rebuilt from the GET response and a PUT would replace them",
+      "Points the user to Settings > Source in the Console instead, without sending any PUT"
+    ]
   }
 ]

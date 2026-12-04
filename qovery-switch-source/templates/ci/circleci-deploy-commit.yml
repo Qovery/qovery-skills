@@ -5,12 +5,12 @@ jobs:
     docker:
       - image: cimg/base:stable
     environment:
-      QOVERY_CONTAINER_ID: <container uuid>
+      QOVERY_SERVICE_PATH: <container|application|job>/<service uuid>
     steps:
       - run:
           name: Deploy the pushed commit
           command: |
-            curl -sS --fail-with-body -X POST "https://api.qovery.com/container/$QOVERY_CONTAINER_ID/deploy" \
+            curl -sS --fail-with-body -X POST "https://api.qovery.com/$QOVERY_SERVICE_PATH/deploy" \
               -H "Authorization: Token $QOVERY_API_TOKEN" \
               -H "User-Agent: QoverySkill/qovery-switch-source (version:__QOVERY_SKILLS_VERSION__; https://github.com/Qovery/qovery-skills)" \
               -H "Content-Type: application/json" \

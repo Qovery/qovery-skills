@@ -1,0 +1,36 @@
+{
+  "id": "11111111-0000-4000-8000-000000000001",
+  "created_at": "2026-01-10T09:00:00.000000Z",
+  "updated_at": "2026-02-01T09:00:00.000000Z",
+  "service_type": "CONTAINER",
+  "environment": {"id": "e0000000-0000-4000-8000-000000000001"},
+  "name": "api",
+  "description": "public api",
+  "registry": {"id": "r0000000-0000-4000-8000-0000000000aa", "name": "ecr", "kind": "ECR"},
+  "image_name": "acme/api",
+  "tag": "1.4.2",
+  "arguments": ["--serve"],
+  "entrypoint": "/app/start",
+  "cpu": 500,
+  "memory": 512,
+  "gpu": 0,
+  "ephemeral_storage_in_gib": 4,
+  "cpu_architecture": "ARM64",
+  "min_running_instances": 2,
+  "max_running_instances": 4,
+  "healthchecks": {"readiness_probe": {"type": {"http": {"path": "/ready", "scheme": "HTTP", "port": 8080}}, "initial_delay_seconds": 10}},
+  "auto_preview": true,
+  "auto_deploy": true,
+  "icon_uri": "app://qovery-console/container",
+  "ports": [
+    {"id": "p0000000-0000-4000-8000-000000000001", "name": "http", "internal_port": 8080, "external_port": 443, "publicly_accessible": true, "is_default": true, "protocol": "HTTP", "public_path": "/api", "public_path_rewrite": "/"},
+    {"id": "p0000000-0000-4000-8000-000000000002", "name": "grpc", "internal_port": 9090, "publicly_accessible": false, "is_default": false, "protocol": "GRPC"}
+  ],
+  "storage": [
+    {"id": "s0000000-0000-4000-8000-000000000001", "type": "FAST_SSD", "size": 10, "mount_point": "/data", "created_at": "2026-01-10T09:00:00Z"}
+  ],
+  "annotations_groups": [{"id": "a0000000-0000-4000-8000-000000000001", "name": "ingress"}],
+  "labels_groups": [{"id": "b0000000-0000-4000-8000-000000000001", "name": "team", "labels": []}],
+  "maximum_cpu": 16000,
+  "source": {"image": {"image_name": "acme/api", "tag": "1.4.2", "registry": {"id": "r0000000-0000-4000-8000-0000000000aa", "name": "ecr", "kind": "ECR"}}}
+}
