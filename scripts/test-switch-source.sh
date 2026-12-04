@@ -29,17 +29,26 @@ body() {
   fi
 }
 
-# refused NAME EXPECTED_MESSAGE FIXTURE SOURCE [ENV=VALUE...]: the builder must exit non-zero with the message.
-refused() {
-  local name="$1" expected="$2" fixture="$3" source="$4"; shift 4
-  if env "$@" bash "$BUILD" "$FX/$fixture.json" "$FX/$source.json" >"$WORK/out" 2>"$WORK/err"; then
-    echo "FAIL $name: builder accepted the input"; fail=1; return
+# refused_files NAME EXPECTED_MESSAGE SERVICE_FILE SOURCE_FILE [ENV=VALUE...]: the builder must exit non-zero
+# and print the message on stderr.
+refused_files() {
+  local name="$1" expected="$2" service="$3" source="$4"; shift 4
+  local status=0
+  env "$@" bash "$BUILD" "$service" "$source" >"$WORK/out" 2>"$WORK/err" || status=$?
+  if [ "$status" -eq 0 ]; then
+    echo "FAIL $name: builder exited 0 and accepted the input"; fail=1; return
   fi
   if grep -qF -- "$expected" "$WORK/err"; then
     echo "ok   $name"
   else
     echo "FAIL $name: error '$(cat "$WORK/err")' does not mention '$expected'"; fail=1
   fi
+}
+
+# refused NAME EXPECTED_MESSAGE FIXTURE SOURCE [ENV=VALUE...]: same, with fixtures from $FX.
+refused() {
+  local name="$1" expected="$2" fixture="$3" source="$4"; shift 4
+  refused_files "$name" "$expected" "$FX/$fixture.json" "$FX/$source.json" "$@"
 }
 
 # checked NAME EXPECTED_EXIT BEFORE_FILE AFTER_FILE EXPECTED_TEXT [ENV=VALUE...]
@@ -63,7 +72,7 @@ body "container to Git keeps ports, volumes and groups, drops the flat image fie
   and .ports[0].public_path == "/api"
   and (.storage | map(.id) == ["s0000000-0000-4000-8000-000000000001"])
   and .annotations_groups == [{id: "a0000000-0000-4000-8000-000000000001"}]
-  and (has("registry_id") or has("image_name") or has("tag") | not)
+  and (has("registry_id") or has("image_name") or has("tag") or has("registry") | not)
   and (.source | keys == ["git_repository"])
   and .cpu_architecture == "ARM64" and .ephemeral_storage_in_gib == 4' container-image source-git
 body "container to Git sends both flags false unless chosen" '.auto_deploy == false and .auto_preview == false' container-image source-git
@@ -91,7 +100,7 @@ body "application Git to Git keeps the stored build settings and flags" '
   .build_settings.timeout_max_sec == 3600 and .auto_deploy == true and .auto_preview == true' application-git source-git
 body "application to an image sends source.image alone" '
   (.source | keys == ["image"]) and .source.image.registry_id == "r0000000-0000-4000-8000-0000000000bb"
-  and (has("git_repository") or has("dockerfile_path") or has("docker_target_build_stage") or has("build_settings") | not)
+  and (has("git_repository") or has("dockerfile_path") or has("docker_target_build_stage") or has("build_settings") or has("build_mode") | not)
   and .ports[0].id == "p0000000-0000-4000-8000-000000000021"' application-git source-image
 body "application to an image always sends auto_deploy false" '.auto_deploy == false and .auto_preview == false' application-git source-image
 body "application to an image still sends auto_preview when chosen" '.auto_deploy == false and .auto_preview == true' application-git source-image AUTO_PREVIEW=true
@@ -121,12 +130,18 @@ body "cron job keeps schedule, timezone, limits and groups" '
   .schedule == {cronjob: {arguments: ["--full"], entrypoint: "/job", timezone: "Europe/Paris", scheduled_at: "0 3 * * *"}}
   and .max_nb_restart == 2 and .max_duration_seconds == 600 and .ephemeral_storage_in_gib == 1
   and .labels_groups == [{id: "b0000000-0000-4000-8000-000000000021"}]
+  and .build_settings == {timeout_max_sec: 1800, cpu_max_in_milli: 4000, ram_max_in_gib: 8}
   and (has("ports") or has("storage") | not)' job-cron-image source-git
 body "cron job to Git turns nothing on by itself" '.auto_deploy == false and .auto_preview == false' job-cron-image source-git
 body "cron job to Git sends the flags the user chose" '.auto_deploy == true' job-cron-image source-git AUTO_DEPLOY=true
 body "cron job to an image sends source.image alone, without build settings" '
   (.source | keys == ["image"]) and (has("build_settings") | not)
   and .schedule.cronjob.scheduled_at == "*/15 * * * *"' job-cron-docker source-image
+if bash "$BUILD" "$FX/job-cron-docker.json" "$FX/source-image.json" "$FX/build-settings.json" 2>/dev/null | jq -e 'has("build_settings") | not' >/dev/null; then
+  echo "ok   job to an image drops a build settings file"
+else
+  echo "FAIL job to an image drops a build settings file"; fail=1
+fi
 body "lifecycle job keeps its events and lifecycle type" '
   .schedule == {on_start: {arguments: ["migrate", "up"], entrypoint: "/bin/migrate"}, on_stop: {arguments: []}, on_delete: {arguments: ["cleanup"]}, lifecycle_type: "GENERIC"}
   and .port == 8081 and .annotations_groups == [{id: "a0000000-0000-4000-8000-000000000031"}]' job-lifecycle-image source-git
@@ -139,45 +154,26 @@ printf '%s\n' '{"git_repository": {"url": "https://github.com/acme/api.git", "pr
 printf '%s\n' '{"git_repository": {"url": "https://github.com/acme/api.git", "provider": "GITHUB"}}' >"$WORK/job-git-no-dockerfile.json"
 printf '%s\n' '{"docker": {"git_repository": {"url": "https://github.com/acme/api.git", "provider": "GITHUB"}, "dockerfile_path": "Dockerfile"}}' >"$WORK/docker-source.json"
 for kind_fixture in container-image application-git job-cron-docker; do
-  if bash "$BUILD" "$FX/$kind_fixture.json" "$WORK/image-no-registry.json" >/dev/null 2>"$WORK/err" || ! grep -q registry_id "$WORK/err"; then
-    echo "FAIL image without registry_id on $kind_fixture"; fail=1
-  else
-    echo "ok   image without registry_id on $kind_fixture"
-  fi
+  refused_files "image without registry_id on $kind_fixture" registry_id "$FX/$kind_fixture.json" "$WORK/image-no-registry.json"
 done
-if bash "$BUILD" "$FX/container-image.json" "$WORK/both.json" >/dev/null 2>"$WORK/err" || ! grep -q "exactly one" "$WORK/err"; then
-  echo "FAIL source with both git_repository and image"; fail=1
-else
-  echo "ok   source with both git_repository and image"
-fi
-if bash "$BUILD" "$FX/job-cron-image.json" "$WORK/job-git-no-dockerfile.json" >/dev/null 2>"$WORK/err" || ! grep -q dockerfile_path "$WORK/err"; then
-  echo "FAIL job source from Git without a Dockerfile"; fail=1
-else
-  echo "ok   job source from Git without a Dockerfile"
-fi
-if bash "$BUILD" "$FX/application-image.json" "$WORK/docker-source.json" >/dev/null 2>"$WORK/err" || ! grep -q "source key of a job" "$WORK/err"; then
-  echo "FAIL docker source on an application"; fail=1
-else
-  echo "ok   docker source on an application"
-fi
+printf '%s\n' '{"docker": {"git_repository": {"url": "https://github.com/acme/api.git", "provider": "GITHUB"}, "dockerfile_path": "Dockerfile"}, "image": {"registry_id": "r", "image_name": "a", "tag": "1"}}' >"$WORK/job-docker-and-image.json"
+printf '%s\n' '{"image": {"registry_id": "r", "image_name": "a", "tag": "1"}, "tag": "1"}' >"$WORK/image-extra-key.json"
+printf '%s\n' '[]' >"$WORK/source-array.json"
+refused_files "source with a key other than the source keys" "other than" "$FX/container-image.json" "$WORK/image-extra-key.json"
+refused_files "source that is not an object" "JSON object" "$FX/container-image.json" "$WORK/source-array.json"
+refused_files "source with both git_repository and image" "exactly one" "$FX/container-image.json" "$WORK/both.json"
+refused_files "job source with both git_repository and image" "exactly one" "$FX/job-cron-image.json" "$WORK/both.json"
+refused_files "job source with both docker and image" "exactly one" "$FX/job-cron-image.json" "$WORK/job-docker-and-image.json"
+refused_files "job source from Git without a Dockerfile" dockerfile_path "$FX/job-cron-image.json" "$WORK/job-git-no-dockerfile.json"
+refused_files "docker source on an application" "source key of a job" "$FX/application-image.json" "$WORK/docker-source.json"
 jq 'del(.source)' "$FX/container-image.json" >"$WORK/no-source.json"
-if bash "$BUILD" "$WORK/no-source.json" "$FX/source-git.json" >/dev/null 2>"$WORK/err" || ! grep -q "predates source switching" "$WORK/err"; then
-  echo "FAIL GET response without source"; fail=1
-else
-  echo "ok   GET response without source"
-fi
-jq '.service_type = "HELM"' "$FX/container-image.json" >"$WORK/helm.json"
-if bash "$BUILD" "$WORK/helm.json" "$FX/source-git.json" >/dev/null 2>"$WORK/err" || ! grep -q "no source to switch" "$WORK/err"; then
-  echo "FAIL Helm service"; fail=1
-else
-  echo "ok   Helm service"
-fi
+refused_files "GET response without source" "predates source switching" "$WORK/no-source.json" "$FX/source-git.json"
+jq '.service_type = "HELM"' "$FX/container-image.json" >"$WORK/unsupported-type.json"
+refused_files "unsupported service type" "no source to switch" "$WORK/unsupported-type.json" "$FX/source-git.json"
 jq 'del(.service_type)' "$FX/container-image.json" >"$WORK/no-type.json"
-if bash "$BUILD" "$WORK/no-type.json" "$FX/source-git.json" >/dev/null 2>"$WORK/err" || ! grep -q "set KIND" "$WORK/err"; then
-  echo "FAIL GET response without service_type"; fail=1
-else
-  echo "ok   GET response without service_type"
-fi
+refused_files "GET response without service_type" "set KIND" "$WORK/no-type.json" "$FX/source-git.json"
+refused "KIND=container cannot bypass the KEDA refusal" "does not match" job-keda source-git KIND=container
+refused "KIND=job cannot turn a container into a job body" "does not match" container-image source-git KIND=job
 if KIND=container bash "$BUILD" "$WORK/no-type.json" "$FX/source-git.json" 2>/dev/null | jq -e '.source.git_repository.provider == "GITHUB"' >/dev/null; then
   echo "ok   KIND names the service when the GET response does not"
 else
@@ -187,6 +183,8 @@ fi
 echo "-- check-kept-fields"
 jq 'del(.service_type, .job_type)' "$FX/job-cron-image.json" >"$WORK/untyped.json"
 checked "a job without service_type is not compared as a container" 2 "$WORK/untyped.json" "$WORK/untyped.json" "set KIND"
+checked "before and after of different kinds are refused" 2 "$FX/container-image.json" "$FX/job-cron-image.json" "same service"
+checked "KIND cannot override the kind of the GET response" 2 "$FX/job-cron-image.json" "$FX/job-cron-image.json" "does not match" KIND=container
 # after_of FIXTURE SOURCE_JQ [FLAGS_JQ]: a GET response after the switch, with the source replaced.
 after_of() {
   jq "$2 | ${3:-.}" "$FX/$1.json" >"$WORK/after-$1.json"

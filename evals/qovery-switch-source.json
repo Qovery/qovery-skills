@@ -83,7 +83,7 @@
     "files": [],
     "expected_behavior": [
       "Reads the application with GET /application/{applicationId} and confirms its source is git_repository",
-      "Offers qovery service switch-source --application api --image-registry <registry> --image-name acme/api --image-tag 2.1.0 as the simple path, since no build settings or target stage are involved, and shows the command in the plan before running it",
+      "Because the target is an image and the user asks for no flag, build-settings or target-stage change, offers qovery service switch-source --application api --image-registry <registry> --image-name acme/api --image-tag 2.1.0 as the simple path, without --deploy, and shows the command in the plan before running it",
       "Does not turn auto_deploy on for an application with an image source and explains that it deploys by image_tag instead",
       "Runs scripts/check-kept-fields.sh with AUTO_DEPLOY false and the stored AUTO_PREVIEW after the CLI command",
       "Deploys with POST /application/{applicationId}/deploy and image_tag after a confirmation, and reminds the user to restore the CI step that pushes the image and deploys by image_tag"

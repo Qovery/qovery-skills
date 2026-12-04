@@ -14,7 +14,7 @@ echo '{"git_commit_id": "<full 40-character sha>"}' | qovery api <path>/deploy -
 
 Sending `image_tag` to a Git service is refused: the image comes from the build.
 
-With the CLI, `qovery service switch-source … --deploy` already deploys the new source: for a Git source, the newest commit of the branch.
+Do not use `qovery service switch-source … --deploy` for this: it deploys as soon as the switch is saved, without this confirmation.
 
 A cron job keeps running its current image on schedule until this deployment.
 
@@ -65,7 +65,7 @@ Use this when a CI must run tests before each deploy, or the user wants deploys 
 Show the user the file you will add or change, and wait for a yes before writing into their repository. Copy the matching template, then adapt the copy:
 
 - replace the placeholder in `QOVERY_SERVICE_PATH` with the service path: `container/<id>`, `application/<id>` or `job/<id>`;
-- set the branch filter to the service's branch (`source.git_repository.branch`), not always `main`;
+- set the branch filter to the service's branch (`source.git_repository.branch`, on a job `source.docker.git_repository.branch`), not always `main`;
 - run the deploy after the tests pass: add `needs: <test job>` in GitHub Actions, or `requires: [<test job>]` in the CircleCI workflow;
 - in the `User-Agent` header, replace the text between `version:` and `;` with the content of `__QOVERY_SKILL_DIR__/_version.txt` (the installer stamps only Markdown and shell files, so the YAML still holds a placeholder);
 - CircleCI: the template reads `QOVERY_API_TOKEN` from a context named `qovery`; create that context with the token, or point the job at the context the user already has.

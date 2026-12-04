@@ -13,7 +13,8 @@ usage: [KIND=application|container|job] [AUTO_DEPLOY=true|false] [AUTO_PREVIEW=t
                        {"docker": {...}}. A job's {"git_repository": {...}} is wrapped into "docker"
   BUILD_SETTINGS_JSON  optional file holding build settings (Git source only);
                        without it, a Git service keeps its current build settings
-  KIND                 only when the GET response has neither service_type nor job_type
+  KIND                 only when the GET response has neither service_type nor job_type; a value that
+                       disagrees with the response is refused
   AUTO_DEPLOY, AUTO_PREVIEW  the flags the user chose; when unset, a switch between Git and an
                        image sends false and an update that keeps the source kind keeps the
                        current value. An application with an image source always sends auto_deploy false
@@ -48,7 +49,12 @@ case "${STARTUP_TIMEOUT:-}" in
   *) startup_timeout="$STARTUP_TIMEOUT" ;;
 esac
 
-kind="${KIND:-$(jq -r 'if .service_type then (.service_type | ascii_downcase) elif .job_type then "job" else "" end' "$service")}"
+actual_kind="$(jq -r 'if .service_type then (.service_type | ascii_downcase) elif .job_type then "job" else "" end' "$service")"
+if [ -n "${KIND:-}" ] && [ -n "$actual_kind" ] && [ "$KIND" != "$actual_kind" ]; then
+  echo "KIND=$KIND does not match the GET response, which is a $actual_kind: leave KIND unset" >&2
+  exit 2
+fi
+kind="${actual_kind:-${KIND:-}}"
 case "$kind" in
   application|container|job) ;;
   '') echo "cannot tell the kind of service from the GET response: set KIND=application, container or job" >&2; exit 2 ;;
@@ -80,6 +86,11 @@ jq --slurpfile src "$source_file" --argjson bs "$build_settings" --arg kind "$ki
   ($src[0]) as $raw
   | if (.source // null) == null
     then error("the GET response has no source: the API predates source switching") else . end
+  | if ($raw | type) != "object" then error("SOURCE_JSON must be a JSON object") else . end
+  | if ([$raw | keys[] | select(. == "git_repository" or . == "docker" or . == "image")] | length) != 1
+    then error("SOURCE_JSON must hold exactly one of git_repository, docker or image") else . end
+  | if ([$raw | keys[] | select(. != "git_repository" and . != "docker" and . != "image")] | length) != 0
+    then error("SOURCE_JSON holds a key other than git_repository, docker or image") else . end
   | (if $kind == "job" and ($raw | has("git_repository"))
      then {docker: ({git_repository: ($raw.git_repository | {url, provider, branch, root_path, git_token_id} | present),
                      dockerfile_path: $raw.git_repository.dockerfile_path,
@@ -88,8 +99,6 @@ jq --slurpfile src "$source_file" --argjson bs "$build_settings" --arg kind "$ki
   | ($source | is_git) as $to_git
   | (.source | is_git) as $was_git
   | ($was_git != $to_git) as $switches_kind
-  | if $to_git == ($source | has("image"))
-    then error("SOURCE_JSON must hold exactly one of git_repository or image") else . end
   | if $kind != "job" and ($source | has("docker"))
     then error("docker is the source key of a job: use git_repository or image") else . end
   | if ($to_git | not) and ($source.image.registry_id // "") == ""
@@ -105,7 +114,7 @@ jq --slurpfile src "$source_file" --argjson bs "$build_settings" --arg kind "$ki
      then (if $switches_kind then false else (.auto_preview // false) end)
      else $preview end) as $preview_flag
   | (if $kind == "application" and ($to_git | not) then false else $deploy_flag end) as $deploy_sent
-  | ($bs // .build_settings) as $git_build_settings
+  | (if $to_git then ($bs // .build_settings) else null end) as $build_settings_sent
   | (if $kind == "job" then
       ({
         name, description, cpu, memory, gpu, ephemeral_storage_in_gib, max_nb_restart, max_duration_seconds,
@@ -115,7 +124,7 @@ jq --slurpfile src "$source_file" --argjson bs "$build_settings" --arg kind "$ki
         schedule: job_schedule,
         auto_deploy: $deploy_sent,
         auto_preview: $preview_flag,
-        build_settings: (if $to_git then $git_build_settings else $bs end),
+        build_settings: $build_settings_sent,
         source: $source
       } | present)
     else
@@ -130,7 +139,7 @@ jq --slurpfile src "$source_file" --argjson bs "$build_settings" --arg kind "$ki
         auto_deploy: $deploy_sent,
         auto_preview: $preview_flag,
         startup_timeout: (if $kind == "application" then ($startup // .startup_timeout) else null end),
-        build_settings: (if $to_git then $git_build_settings else null end),
+        build_settings: $build_settings_sent,
         source: $source
       } | present)
     end)

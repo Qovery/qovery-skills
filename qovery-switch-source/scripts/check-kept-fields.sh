@@ -13,7 +13,17 @@ command -v jq >/dev/null || { echo "jq is required" >&2; exit 2; }
 is_git='.source | has("git_repository") or has("docker")'
 after_is_git="$(jq -r "$is_git" "$2")"
 before_is_git="$(jq -r "$is_git" "$1")"
-kind="${KIND:-$(jq -r 'if .service_type then (.service_type | ascii_downcase) elif .job_type then "job" else "" end' "$2")}"
+actual_kind="$(jq -r 'if .service_type then (.service_type | ascii_downcase) elif .job_type then "job" else "" end' "$2")"
+if [ -n "${KIND:-}" ] && [ -n "$actual_kind" ] && [ "$KIND" != "$actual_kind" ]; then
+  echo "KIND=$KIND does not match the GET response, which is a $actual_kind: leave KIND unset" >&2
+  exit 2
+fi
+kind="${actual_kind:-${KIND:-}}"
+before_kind="$(jq -r 'if .service_type then (.service_type | ascii_downcase) elif .job_type then "job" else "" end' "$1")"
+if [ -n "$before_kind" ] && [ -n "$actual_kind" ] && [ "$before_kind" != "$actual_kind" ]; then
+  echo "BEFORE_JSON is a $before_kind and AFTER_JSON is a $actual_kind: compare two GET responses of the same service" >&2
+  exit 2
+fi
 case "$kind" in
   application|container|job) ;;
   '') echo "cannot tell the kind of service from the GET response: set KIND=application, container or job" >&2; exit 2 ;;

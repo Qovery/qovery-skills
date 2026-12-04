@@ -119,14 +119,16 @@ Run Phase 5 instead of Phases 2 to 4 when the service already builds from Git an
 
 ## Apply with the CLI or with the API
 
-The Qovery CLI v1.189.1 or later switches a service in one command. It reads the live service, keeps every other field, switches the source and, with `--deploy`, deploys:
+The Qovery CLI v1.189.1 or later switches a service in one command. It reads the live service, keeps every other field and switches the source:
 
 ```bash
 qovery service switch-source --application web --git-repository https://github.com/acme/web \
-  --git-branch main --git-root-path / --dockerfile-path Dockerfile --deploy --watch
+  --git-branch main --git-root-path / --dockerfile-path Dockerfile
 qovery service switch-source --cronjob nightly-report \
   --image-registry docker-hub --image-name acme/report --image-tag 5.1.0
 ```
+
+Do not add `--deploy` to the switch command: the deployment needs its own confirmation (Phase 4), and `--deploy` would deploy as soon as the switch is saved.
 
 Name the service with `--application`, `--container`, `--cronjob` or `--lifecycle`, and add `--organization`, `--project` and `--environment` unless the CLI context is set. Git flags left out fall back to `--git-root-path /` and `--dockerfile-path Dockerfile`, so pass both for a Git-to-Git change.
 
@@ -194,7 +196,7 @@ POST   /service/{serviceId}/gitWebhook/sync              Create or repair that w
 
 ### Request shapes
 
-The source file has the same shape for every kind; the body builder wraps a job's Git source into `docker`.
+The source file has the same shape for a container, an application and a job; the body builder wraps a job's repository-Dockerfile source into `docker`. A job whose Dockerfile is sent inline uses its own form, `{"docker": {"git_repository": {...}, "dockerfile_raw": "<Dockerfile content>"}}`.
 
 ```json
 {"git_repository": {"url": "https://github.com/acme/api.git", "branch": "main", "root_path": "/",
@@ -210,7 +212,7 @@ The source file has the same shape for every kind; the body builder wraps a job'
 - Application: `git_repository`, `build_mode`, `dockerfile_path`, `docker_target_build_stage` and `build_settings` are returned only on a Git source.
 - Job: `source.docker` holds `git_repository`, `dockerfile_path`, `dockerfile_raw` and `docker_target_build_stage`; `schedule` holds the cron expression and timezone, or the lifecycle events.
 - `source.git_repository.deployed_commit_id` (a job: `source.docker.git_repository.deployed_commit_id`): the commit the next deployment builds when no `git_commit_id` is sent.
-- `build_settings`: present only on a Git source on a container or an application.
+- `build_settings`: present on a Git source of a container, an application or a job.
 - Not reliable yet on a container: `source.git_repository.git_token_name` can be null (take the name from the token list), `deployed_commit_date` is when the source was saved, and the contributor and tag read `TAGS_NOT_IMPLEMENTED`. Use `deployed_commit_id`.
 
 ## Reference links

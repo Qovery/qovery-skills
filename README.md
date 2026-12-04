@@ -180,7 +180,7 @@ When you tell your AI agent _"make Qovery build my container from our GitHub rep
 1. **Finds the service** (container, application or job) from a Console URL or its name, and saves its current configuration
 2. **Checks what else manages it** — Terraform, CI jobs that deploy image tags, older Console or CLI versions, the cluster's engine version — before changing anything
 3. **Collects the Git source** — repository, branch, build context, Dockerfile and target stage, reading your CI config when the image is built there today, and the Git token to use
-4. **Builds the update from the live configuration**, so ports, volumes, resources, groups and a job's schedule stay exactly as they are. Only the source changes, plus auto-deploy and previews, which you choose. When the case is simple, the Qovery CLI (`qovery service switch-source`) does the same in one command
+4. **Builds the update from the live configuration**, so ports, volumes, resources, groups and a job's schedule stay exactly as they are. By default, only the source and the auto-deploy and preview flags you choose change; an application's `startup_timeout` (not returned by the API) is kept with `STARTUP_TIMEOUT`, and an application on an image always has `auto_deploy` false. When the case is simple, the Qovery CLI (`qovery service switch-source`) does the same in one command
 5. **Shows the plan and waits for your yes**, then switches and verifies that nothing else changed
 6. **Deploys a chosen commit** (or an image tag), follows the build, and checks the running image and your data
 7. **Sets up deploy on push**: Qovery auto-deploy, with a check of the Git provider webhook, or a CI job when tests must pass first (templates for GitHub Actions and CircleCI, a `curl` call for any other CI)
@@ -487,7 +487,7 @@ If your framework is not listed, the agent will create a custom Dockerfile based
 |-------|-------------|
 | **1. Context** | Authenticate, find the service (container, application or job; Console URL or name), save its current configuration, check Terraform, CI, client and engine versions |
 | **2. Git source** | Repository, branch, build context, Dockerfile, target stage and Git token; optional build settings; request body built from the live configuration of the container, application or job |
-| **3. Plan and apply** | Plan summary and confirmation, the switch (CLI or API), and a check that every other field is unchanged |
+| **3. Plan and apply** | Plan summary and confirmation, the switch (CLI or API), and a check of the supported kept fields; variables, secrets, custom domains and deployment stage are not compared |
 | **4. Deploy and CI** | Deploy a commit or tag, follow the build, verify the running image and data, set up deploy on push (auto-deploy or CI) |
 | **5. Back to an image** | Pick a registry image, same plan, apply and check, then deploy |
 

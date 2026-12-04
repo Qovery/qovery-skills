@@ -17,7 +17,7 @@ Every check runs before anything is saved: an error means the service is unchang
 |---|---|---|
 | 400 naming `source`, with `git_repository`, `dockerfile_path`, `docker_target_build_stage` or `build_settings` | The flat Git fields were sent with an image source, often a GET copy of a Git application | Rebuild with `build-switch-body.sh`, which sends only `source` |
 | 400 on `source` and the flat Git fields | Both ask for a change on a Git application and do not name the same repository and Dockerfile | Rebuild with `build-switch-body.sh`; to change the repository or branch, put it in `source.git_repository` |
-| 400 naming `auto_deploy` | `auto_deploy: true` with an image source: the API stores it false there, nothing redeploys an application on a new tag | Send `auto_deploy` false or leave it out (the body builder does), and deploy by `image_tag` |
+| 400 naming `auto_deploy` | `auto_deploy: true` with an image source: the API refuses the request, because an application does not auto-deploy on a new tag | Send `auto_deploy` false or leave it out (the body builder does), and deploy by `image_tag` |
 | 400 on `source`: both or neither of `image` and `git_repository` | The source file holds both keys, or none | One key per source file (Phase 2, Phase 5) |
 | `send \`source.image.registry_id\`` | A switch from Git back to an image without the registry | Add `registry_id` to `source.image` (Phase 5) |
 | 404 on the registry | `registry_id` names a registry of another organization; the response does not name it | List the organization's registries with `organization/{organizationId}/containerRegistry` |
