@@ -1,0 +1,12 @@
+{
+  "id": "33333333-0000-4000-8000-000000000004",
+  "service_type": "JOB",
+  "job_type": "KEDA",
+  "environment": {"id": "e0000000-0000-4000-8000-000000000001"},
+  "name": "queue-worker",
+  "cpu": 500,
+  "memory": 512,
+  "healthchecks": {},
+  "schedule": {"keda": {"arguments": [], "polling_interval_seconds": 30, "max_replica_count": 5, "scalers": [{"id": "k0000000-0000-4000-8000-000000000001", "scaler_type": "aws-sqs-queue", "enabled": true, "role": "TRIGGER"}]}},
+  "source": {"image": {"image_name": "acme/worker", "tag": "1.0.0", "registry": {"id": "r0000000-0000-4000-8000-0000000000aa", "name": "ecr", "kind": "ECR"}}}
+}

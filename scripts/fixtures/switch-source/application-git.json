@@ -1,0 +1,29 @@
+{
+  "id": "22222222-0000-4000-8000-000000000002",
+  "service_type": "APPLICATION",
+  "environment": {"id": "e0000000-0000-4000-8000-000000000001"},
+  "name": "web",
+  "description": "front",
+  "git_repository": {"has_access": true, "provider": "GITHUB", "owner": "acme", "name": "web", "url": "https://github.com/acme/web.git", "branch": "main", "root_path": "/", "deployed_commit_id": "0123456789abcdef0123456789abcdef01234567", "git_token_id": null, "git_token_name": null},
+  "build_mode": "DOCKER",
+  "dockerfile_path": "Dockerfile",
+  "docker_target_build_stage": "runtime",
+  "build_settings": {"timeout_max_sec": 3600, "cpu_max_in_milli": 4000, "ram_max_in_gib": 8, "ephemeral_storage_in_gib": null, "disable_buildkit_cache": false, "skip_git_submodules": false},
+  "arguments": [],
+  "cpu": 1000,
+  "memory": 1024,
+  "gpu": 0,
+  "min_running_instances": 1,
+  "max_running_instances": 3,
+  "healthchecks": {"liveness_probe": {"type": {"tcp": {"port": 3000}}, "initial_delay_seconds": 30}},
+  "auto_preview": true,
+  "auto_deploy": true,
+  "icon_uri": "app://qovery-console/application",
+  "ports": [
+    {"id": "p0000000-0000-4000-8000-000000000021", "name": "p3000", "internal_port": 3000, "external_port": 443, "publicly_accessible": true, "is_default": true, "protocol": "HTTP"}
+  ],
+  "storage": [],
+  "annotations_groups": [],
+  "labels_groups": [],
+  "source": {"git_repository": {"has_access": true, "provider": "GITHUB", "owner": "acme", "name": "web", "url": "https://github.com/acme/web.git", "branch": "main", "root_path": "/", "deployed_commit_id": "0123456789abcdef0123456789abcdef01234567", "dockerfile_path": "Dockerfile", "docker_target_build_stage": "runtime"}}
+}

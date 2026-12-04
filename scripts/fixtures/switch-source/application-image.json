@@ -1,0 +1,29 @@
+{
+  "id": "22222222-0000-4000-8000-000000000001",
+  "service_type": "APPLICATION",
+  "environment": {"id": "e0000000-0000-4000-8000-000000000001"},
+  "name": "web",
+  "description": "front",
+  "arguments": [],
+  "cpu": 1000,
+  "memory": 1024,
+  "gpu": 0,
+  "ephemeral_storage_in_gib": 2,
+  "cpu_architecture": null,
+  "min_running_instances": 1,
+  "max_running_instances": 3,
+  "healthchecks": {"liveness_probe": {"type": {"tcp": {"port": 3000}}, "initial_delay_seconds": 30}},
+  "auto_preview": true,
+  "auto_deploy": false,
+  "icon_uri": "app://qovery-console/application",
+  "ports": [
+    {"id": "p0000000-0000-4000-8000-000000000011", "name": "p3000", "internal_port": 3000, "external_port": 443, "publicly_accessible": true, "is_default": true, "protocol": "HTTP", "public_path": null, "public_path_rewrite": null}
+  ],
+  "storage": [
+    {"id": "s0000000-0000-4000-8000-000000000011", "type": "FAST_SSD", "size": 20, "mount_point": "/uploads"}
+  ],
+  "annotations_groups": [],
+  "labels_groups": [{"id": "b0000000-0000-4000-8000-000000000011", "name": "team"}],
+  "autoscaling": {"mode": "NONE"},
+  "source": {"image": {"image_name": "acme/web", "tag": "3.0.1", "registry": {"id": "r0000000-0000-4000-8000-0000000000aa", "name": "ecr", "kind": "ECR"}}}
+}
